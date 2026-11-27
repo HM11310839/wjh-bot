@@ -2,7 +2,9 @@
 # Created by https://www.toptal.com/developers/gitignore/api/python
 # Edit at https://www.toptal.com/developers/gitignore?templates=python
 
-src/plugins/at_menu/decode/
+src/plugins/qq_avatar/avatars
+src/plugins/bili-download/bilidownload
+src/plugins/ys
 
 ### Python ###
 # Byte-compiled / optimized / DLL files

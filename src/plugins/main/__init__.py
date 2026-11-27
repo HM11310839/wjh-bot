@@ -1,32 +1,43 @@
 from nonebot import on_message
 from nonebot.rule import to_me
 from nonebot import on_command
+from nonebot import on_keyword
 from nonebot.adapters.onebot.v11 import Event
 from nonebot.adapters import Message
 from nonebot.params import CommandArg
+from nonebot.adapters.onebot.v11 import MessageSegment
+from nonebot.plugin import load_plugins
 import os
 import time
 from datetime import datetime, timedelta
 import random
 import psutil
 
+
 from . import manager
 
+sleep_time = (100,2000)
 json_folder = r"D:\wjhBot"
 manager = manager.JobManager(json_folder)
 job_list = []
 commands = ['info - 显示此页面', 'about - 关于', 'list - 显示列表', 'search <name> - 查询相关答案']
 mottos = ["有这时间看QQ还不如多背两个英语单词","金考卷做了吗!?"]
+
+
+
 #TODO - 添加英语课信息
 eng = [
     "下午最后一节",
     ""
 ]
+
+
+reboot = on_keyword(keywords={"REBOOT"},priority=2,block=True)
 info = on_command(cmd="info",aliases={'time'},rule=to_me(), priority=9, block=True)
 about = on_command(cmd="about",aliases={'a'},rule=to_me(), priority=9, block=True)
-answer = on_message(rule=to_me(), priority=10, block=True)
 search = on_command(cmd="search",aliases={'s'},rule=to_me(), priority=9, block=True)
 listjobs = on_command(cmd="list",aliases={'l'},rule=to_me(), priority=9, block=True)
+answer = on_keyword(keywords={'听力','听力答案'},priority=10, block=True)
 
 def key1(a):
     try:
@@ -72,13 +83,32 @@ def get_this_week():
     today = datetime.today()
     monday = today - timedelta(days=today.weekday())
     sunday = today - timedelta(days=today.weekday() - 6)
-    if sunday.month != monday.month:
-        info = manager.search_jobs(f"{monday.strftime('%#m.%#d-')}{sunday.strftime('%#m.%#d')}日听力练习")
-    else:
+    info = manager.search_jobs(f"{monday.strftime('%#m.%#d-')}{sunday.strftime('%#m.%#d')}日听力练习")
+    if not info:
         info = manager.search_jobs(f"{monday.strftime('%#m.%#d-')}{sunday.strftime('%#d')}日听力练习")
     info.sort(key=key2)
     return info
 
+def reply_func(func):
+    def wrapper(*args, **kwargs):
+        try:
+            time.sleep(random.randint(*sleep_time)/1000)
+            return func(*args, **kwargs)
+        except Exception as e:
+            print(f"{func.__name__} Have an error: {e}")
+            return None
+    return wrapper
+
+@reboot.handle()
+async def reboot_plugins(event: Event):
+    try:
+        result = load_plugins()
+        await reboot.send(f"Reboot-> {result}")
+    except Exception as e:
+        await reboot.send("Reboot plugins error: " + str(e))
+    await reboot.finish()
+
+@reply_func
 @info.handle()
 async def handle_info(event: Event):
     # 显示提示信息
@@ -100,6 +130,7 @@ async def handle_info(event: Event):
     )
     await info.finish(info_text)
 
+@reply_func
 @about.handle()
 async def handle_about(event: Event):
     # about
@@ -108,33 +139,40 @@ async def handle_about(event: Event):
         "NapCap QQ + NoneBot2\n"
         "Python environment\n"
         "GitHub: https://github.com/HM11310839/wjh-bot\n\n"
-        "  - " + random.choice(mottos)
+        "  - " + random.choice(mottos) + '(wjh)'
     )
     await about.finish(about_text)
 
+@reply_func
 @listjobs.handle()
 async def handle_listjobs(event: Event):
     await listjobs.finish(list_jobs())
 
+@reply_func
 @answer.handle()
 async def handle_answer(event: Event):
-    # Get Answer
-    week = get_this_week()
-    if week:
-        for job in week:
-            job_hash, book_id, job_name = job
-            text = f"{job_name}\n"
-            ans = manager.get_answers(job_hash, book_id)
-            if ans:
-                for i in range(len(ans)):
-                    text += f"#{i+1:<2} {ans[i]}\n"
-            else:
-                text += f"Error.2 Get answers failed.\n{job_hash} {book_id}"
-            await answer.send(text)
-        answer.finish()
+    text = event.get_plaintext().strip()
+    if '@' not in text:
+        # Get Answer
+        week = get_this_week()
+        if week:
+            for job in week:
+                job_hash, book_id, job_name = job
+                text = f"{job_name}\n"
+                ans = manager.get_answers(job_hash, book_id)
+                if ans:
+                    for i in range(len(ans)):
+                        text += f"#{i+1:<2} {ans[i]}\n"
+                else:
+                    text += f"Error(2) Get answers failed.\n{job_hash} {book_id}"
+                await answer.send(text.strip())
+            await answer.finish()
+        else:
+            await answer.finish("Error(1) Get answers failed.\nNo this week information.\n"+ list_jobs())
     else:
-        await answer.finish("Error.1 Get answers failed.\nNo this week information.\n"+ list_jobs())
+        await answer.finish()
 
+@reply_func
 @search.handle()
 async def handle_search(args: Message = CommandArg()):
     name = args.extract_plain_text().strip()
